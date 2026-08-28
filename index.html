@@ -1933,7 +1933,7 @@ D7OPEN.orch.links.push(['o_legacy','o_dbt'], ['o_tests','o_dbt']);
      рахуються з фактичних коробок, а не з початкових констант. */
   applyLayout(basePos);
 
-  var expanded = null, raf = null;
+  var expanded = null, raf = null, collapseTimer = null;
   var plusEl = {};
   svg.querySelectorAll('text.band-plus').forEach(function (t) { plusEl[t.dataset.lane] = t; });
 
@@ -1980,10 +1980,12 @@ D7OPEN.orch.links.push(['o_legacy','o_dbt'], ['o_tests','o_dbt']);
       grpShow(null);
     }
     expanded = null;
-    setTimeout(function () { tween(targetsFor(null), done); }, 140);
+    clearTimeout(collapseTimer);
+    collapseTimer = setTimeout(function () { tween(targetsFor(null), done); }, 140);
   }
 
   function expand(exp) {
+    clearTimeout(collapseTimer);
     expanded = exp;
     if (exp.k === 'node') {
       var d = nodeEl[exp.id];
@@ -2014,7 +2016,12 @@ D7OPEN.orch.links.push(['o_legacy','o_dbt'], ['o_tests','o_dbt']);
 
   /* Міряємо ширину самого контейнера, а не вікна: саме від неї залежить
      масштаб полотна, і саме вона визначає, чи є сенс у розкритті. */
-  function narrow() { return fitEl.clientWidth < 760; }
+  function narrow() {
+    var w = fitEl.clientWidth;
+    /* Нульова ширина — це не телефон, а прихований контейнер: у такому стані
+       вважати екран вузьким не можна, інакше клік відкриває панель. */
+    return w > 0 && w < 760;
+  }
 
   function sheetClose() {
     if (!sheetHome) return;
@@ -2053,9 +2060,30 @@ D7OPEN.orch.links.push(['o_legacy','o_dbt'], ['o_tests','o_dbt']);
       sheetOpen(exp.id);
       return;
     }
-    if (expanded && expanded.k === exp.k && expanded.id === exp.id) collapse();
-    else if (expanded) collapse(function () { expand(exp); });
-    else expand(exp);
+    var same = expanded && expanded.k === exp.k && expanded.id === exp.id;
+    if (same) { collapse(); return; }
+    clearExpanded();
+    expand(exp);
+  }
+
+  /* Знімаємо позначки поточного розкритого, не запускаючи його згортання:
+     перехід до іншого блока має бути однією анімацією з поточного стану в
+     новий. Ланцюжок «згорнути → у зворотному виклику розкрити» ламався,
+     щойно анімація не встигала завершитись — другий блок не відкривався. */
+  function clearExpanded() {
+    if (!expanded) return;
+    if (expanded.k === 'node') {
+      var d = nodeEl[expanded.id], subs = d.querySelector('.subs');
+      if (subs) subs.classList.remove('is-on');
+      d.classList.remove('is-exp');
+      d.setAttribute('aria-expanded', 'false');
+    } else {
+      var pl = plusEl[expanded.id];
+      if (pl) { pl.textContent = '+'; pl.classList.remove('is-on'); }
+      grpShow(null);
+    }
+    expanded = null;
+    clearTimeout(collapseTimer);
   }
 
   Object.keys(D7OPEN).forEach(function (id) {
@@ -2264,6 +2292,10 @@ D7OPEN.orch.links.push(['o_legacy','o_dbt'], ['o_tests','o_dbt']);
      вузли зупиняють спливання, щоб не гасити свою хмарку. */
   document.addEventListener('click', function (e) {
     if (!expanded) return;
+    /* Клік по іншому розкривному елементу веде toggle(): він згорне поточний
+       і лише після цього розкриє новий. Якщо згортати ще й тут, відкладене
+       згортання наздоганяє нове розкриття й повертає схему в базу. */
+    if (e.target.closest && e.target.closest('.node--exp, .band-label--exp, .band-plus')) return;
     if (expanded.k === 'node' && nodeEl[expanded.id].contains(e.target)) return;
     if (expanded.k === 'lane') {
       var inside = false;
