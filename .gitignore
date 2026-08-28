@@ -1,0 +1,8 @@
+.DS_Store
+
+# Внутрішні документи й старі матеріали в публічний репозиторій не йдуть
+PLAN.md
+PLAN-07.md
+PLAN-REORDER.md
+SCHEMA-PRINCIPLES.md
+river_mall_platform_v3*.html
